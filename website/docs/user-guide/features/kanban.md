@@ -325,6 +325,9 @@ kanban:
   review_dispatch: true            # default: spawn the assigned profile with
                                    # the bundled sdlc-review skill. Set false
                                    # for human-only review boards.
+  # process_concepts_path: /srv/PAI/atlas/concepts.yml
+                                   # optional: inject referenced ATLAS process
+                                   # spec sections into matching worker cards.
   # dispatch_profiles: [sage]       # unset (key omitted): this home may claim
                                    # cards for any existing profile. Set to a
                                    # list (or comma-separated string) of profile
@@ -333,6 +336,23 @@ kanban:
                                    # or a bare `dispatch_profiles:` claims
                                    # nothing, and so does an unreadable config.
 ```
+
+#### ATLAS process specs (optional)
+
+Set `kanban.process_concepts_path` to an ATLAS `concepts.yml` file to make process concepts
+executable as worker context. A card can then carry one standalone field line:
+
+```text
+Process: process.rca
+```
+
+At intake, Hermes validates the id and records a non-fatal `process_warning` event for an unknown
+id or unreadable catalogue; card creation still succeeds. At dispatch, `build_worker_context()`
+deterministically resolves the concept's `doc:relative/path.md#section` and
+`skill:skill-name#section` references and injects the bounded Markdown source sections. The card
+and concept YAML contain references, not copied procedures. Cards without a `Process:` line bypass
+this resolution and their context is unchanged. A relative config path is resolved under
+`HERMES_HOME`; an absolute path is recommended for a shared PAI checkout.
 
 Override the config flag at runtime via `HERMES_KANBAN_DISPATCH_IN_GATEWAY=0`
 for debugging. Standard gateway supervision applies: run `hermes gateway

@@ -379,10 +379,18 @@ def _cmd_create(args: argparse.Namespace) -> int:
                              if is_dispatcher_owned_worker_context() else None),
         )
         task = kb.get_task(conn, task_id)
+        process_warnings = [
+            warning
+            for event in kb.list_events(conn, task_id)
+            if event.kind == "process_warning"
+            for warning in (event.payload or {}).get("warnings", [])
+        ]
     if getattr(args, "json", False):
-        _print_json(_task_to_dict(task))
+        _print_json({**_task_to_dict(task), "process_warnings": process_warnings})
     else:
         print(f"Created {task_id}  ({task.status}, assignee={task.assignee or '-'})")
+        for warning in process_warnings:
+            print(f"  WARNING: {warning}", file=sys.stderr)
         # Warn only for ready+assigned tasks that would sit without a dispatcher (triage/todo idle
         # by design, unassigned can't dispatch); skipped under --json so stdout stays parseable.
         if task.status == "ready" and task.assignee:
