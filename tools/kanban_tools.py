@@ -1171,7 +1171,13 @@ def _handle_create(args: dict, **kw) -> str:
         landed = _fields(kb.get_task(conn, new_tid), _CREATED_FIELDS)
         wait = [e for e in kb.list_events(conn, new_tid) if e.kind == "dependency_wait"]
         gate = {"gated": True, "gated_by": wait[-1].payload["parent"]} if wait else {"gated": False}
-        return _ok(task_id=new_tid, **landed, **gate,
+        process_warnings = [
+            warning
+            for event in kb.list_events(conn, new_tid)
+            if event.kind == "process_warning"
+            for warning in (event.payload or {}).get("warnings", [])
+        ]
+        return _ok(task_id=new_tid, **landed, **gate, process_warnings=process_warnings,
                    subscribed=_maybe_auto_subscribe(conn, new_tid))
 
 

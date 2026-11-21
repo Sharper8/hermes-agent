@@ -1145,7 +1145,9 @@ def create_task(
     """
     from hermes_cli.kanban_db_graph import initial_task_state, inherit_creator_origin
     from hermes_cli.kanban_pr_acceptance import validate_contract
+    from hermes_cli.kanban_process_context import build_process_context
 
+    process = build_process_context(body)
     completion_contract = validate_contract(completion_contract)
     model_override, provider_override = _validate_model_override(model_override, provider_override)
     reasoning_effort = normalize_reasoning_effort(reasoning_effort)
@@ -1261,6 +1263,13 @@ def create_task(
                         "provider_override": provider_override,
                     },
                 )
+                if process.warnings:
+                    _append_event(
+                        conn,
+                        task_id,
+                        "process_warning",
+                        {"process_id": process.process_id, "warnings": list(process.warnings)},
+                    )
                 if task_status == "blocked":
                     _append_event(
                         conn,
@@ -3864,10 +3873,18 @@ def build_worker_context(conn: sqlite3.Connection, task_id: str) -> str:
         _ctx_attachments, _ctx_comments, _ctx_header, _ctx_parent_results, _ctx_prior_attempts,
         _ctx_role_history,
     )
+    from hermes_cli.kanban_process_context import build_process_context
     # One clock reading so every relative age in this rendering agrees.
     now = int(time.time())
     lines: list[str] = []
     _ctx_header(lines, task)
+    process = build_process_context(task.body)
+    if process.text:
+        lines.extend([process.text.rstrip(), ""])
+    if process.warnings:
+        lines.append("## ATLAS process warnings")
+        lines.extend(f"- {warning}" for warning in process.warnings)
+        lines.append("")
     _ctx_attachments(lines, list_attachments(conn, task_id))
     _ctx_prior_attempts(lines, conn, task_id, now)
     _ctx_parent_results(lines, conn, task_id, now)
