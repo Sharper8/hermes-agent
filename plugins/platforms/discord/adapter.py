@@ -4874,12 +4874,31 @@ class DiscordAdapter(DiscordLiveGatesMixin, DiscordCommandSyncMixin, DiscordAuth
         return {match.group(1) for match in re.finditer(r"<@!?(\d+)>", content)}
 
     def _self_is_explicitly_mentioned(self, message: Any) -> bool:
-        """True when the bot is in ``message.mentions`` or raw-mentioned in the content."""
+        """True when the bot is in ``message.mentions`` or raw-mentioned in the content.
+
+        A mention of one of the bot's own roles (typically its managed bot role,
+        which is exclusive to the bot) also counts — users reasonably expect
+        ``@BotRole`` to summon the bot.
+        """
         if not self._client or not self._client.user:
             return False
         if self._client.user in getattr(message, "mentions", []):
             return True
-        return str(self._client.user.id) in self._raw_mentioned_user_ids(message)
+        if str(self._client.user.id) in self._raw_mentioned_user_ids(message):
+            return True
+        try:
+            raw_role_ids = {int(r) for r in (getattr(message, "raw_role_mentions", None) or [])}
+            if raw_role_ids:
+                guild = getattr(message, "guild", None)
+                member = None
+                if guild is not None:
+                    member = guild.get_member(self._client.user.id) or getattr(guild, "me", None)
+                bot_role_ids = {r.id for r in (getattr(member, "roles", None) or [])}
+                if raw_role_ids & bot_role_ids:
+                    return True
+        except Exception:
+            pass
+        return False
 
     def _self_is_raw_mentioned(self, message: Any) -> bool:
         """True only for a literal ``<@bot>`` token: reply-pings add us to ``message.mentions``
